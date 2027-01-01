@@ -87,6 +87,11 @@ func run(args []string) error {
 
 	switch {
 	case len(args) == 1 && args[0] == "serve":
+		if cfg.MigrateOnStart {
+			if err := migrateOnStart(ctx, db, log); err != nil {
+				return fmt.Errorf("HELLO_MIGRATE_ON_START: %w", err)
+			}
+		}
 		return serve(ctx, cfg, log, db)
 	case len(args) == 2 && args[0] == "migrate" && args[1] == "up":
 		n, err := migrate.Up(ctx, db)
