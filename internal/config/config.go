@@ -61,6 +61,11 @@ type Control struct {
 	DatabaseURL           string
 	// Database is DatabaseURL parsed, so a malformed DSN fails at startup.
 	Database *pgx.ConnConfig
+	// MigrateOnStart (HELLO_MIGRATE_ON_START, default false) makes serve wait
+	// for the database and apply pending migrations before it listens, for
+	// installs with no separate migration step (a single host; the chart
+	// migrates in an init container).
+	MigrateOnStart bool
 	// ValkeyAddr is read for the live registrations/calls API.
 	ValkeyAddr string
 	// ValkeySentinels and ValkeyMaster select a Sentinel-managed primary
@@ -664,6 +669,7 @@ func LoadControl(getenv func(string) string) (Control, error) {
 		BootstrapAdminPassword: r.optional("HELLO_BOOTSTRAP_ADMIN_PASSWORD", ""),
 		SessionTTL:             r.duration("HELLO_SESSION_TTL", 12*time.Hour),
 	}
+	c.MigrateOnStart = r.boolean("HELLO_MIGRATE_ON_START")
 	c.Fax = r.fax()
 	c.RecordingVideoQuotaGB = r.quotaGB()
 	c.EventRetentionDays = r.positiveInt("HELLO_EVENT_RETENTION_DAYS", 7)

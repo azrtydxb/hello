@@ -44,6 +44,18 @@ func TestLoadMissingRequired(t *testing.T) {
 	}
 }
 
+func TestLoadMigrateOnStart(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "false": false, "true": true} {
+		c, err := LoadControl(env(map[string]string{"HELLO_MIGRATE_ON_START": v}))
+		if err != nil || c.MigrateOnStart != want {
+			t.Errorf("%q: got %v, %v, want %v", v, c.MigrateOnStart, err, want)
+		}
+	}
+	if _, err := LoadControl(env(map[string]string{"HELLO_MIGRATE_ON_START": "yes"})); err == nil || !strings.Contains(err.Error(), "HELLO_MIGRATE_ON_START") {
+		t.Errorf("malformed value: want error naming the key, got %v", err)
+	}
+}
+
 func TestLoadBadDuration(t *testing.T) {
 	for _, v := range []string{"30", "-1s"} {
 		_, err := LoadControl(env(map[string]string{

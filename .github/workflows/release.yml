@@ -1,0 +1,72 @@
+name: release
+
+# The public images (docs/single-host.md): a v1.2.3 tag publishes hello-control,
+# hello-sip and hello-ui as ghcr.io/azrtydxb/<image>:1.2.3 for amd64 and arm64.
+# Each processor builds on its own runner, and the version tags are made last,
+# together, so nobody finds a release that is half there. ci.yaml tests the
+# same tag and keeps publishing kw's images to Kuvryn Ant.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io/azrtydxb
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+        image:
+          - { name: hello-control, context: ., target: hello-control }
+          - { name: hello-sip, context: ., target: hello-sip }
+          - { name: hello-ui, context: web, target: "" }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.image.context }}
+          target: ${{ matrix.image.target }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+          secrets: |
+            extension_key=${{ secrets.HELLO_EXTENSION_KEY }}
+          # Ties the package to this repository, whose visibility it takes.
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ matrix.image.name }}:build-${{ github.sha }}-${{ matrix.arch }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Make the version tags
+        run: |
+          # hello-control last: who follows the releases looks at that one.
+          for image in hello-ui hello-sip hello-control; do
+            name="$REGISTRY/$image"
+            docker buildx imagetools create -t "$name:${GITHUB_REF_NAME#v}" \
+              "$name:build-$GITHUB_SHA-amd64" "$name:build-$GITHUB_SHA-arm64"
+          done
